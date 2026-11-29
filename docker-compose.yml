@@ -1,0 +1,164 @@
+version: '3.8'
+
+# FreshCart microservices platform.
+# Security note: only the API Gateway (8080) and Eureka dashboard (8761) are
+# exposed to the host. Business service ports (8001-8005) are INTERNAL to the
+# docker network so clients can only reach services through the gateway.
+
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: freshcart-postgres
+    environment:
+      POSTGRES_USER: freshcart
+      POSTGRES_PASSWORD: freshcart
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U freshcart"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  eureka:
+    build: ./service-registry
+    container_name: freshcart-eureka
+    ports:
+      - "8761:8761"
+    environment:
+      - eureka.client.serviceUrl.defaultZone=http://eureka:8761/eureka/
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8761' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  auth-service:
+    build: ./auth-service
+    container_name: freshcart-auth
+    depends_on:
+      eureka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      - EUREKA_URI=http://eureka:8761/eureka/
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET is required}
+      - spring.datasource.url=jdbc:postgresql://postgres:5432/authdb
+      - spring.datasource.username=freshcart
+      - spring.datasource.password=freshcart
+      - spring.jpa.hibernate.ddl-auto=update
+      - H2_CONSOLE_ENABLED=false
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8001' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  user-service:
+    build: ./user-service
+    container_name: freshcart-user
+    depends_on:
+      eureka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      - EUREKA_URI=http://eureka:8761/eureka/
+      - spring.datasource.url=jdbc:postgresql://postgres:5432/userdb
+      - spring.datasource.username=freshcart
+      - spring.datasource.password=freshcart
+      - spring.jpa.hibernate.ddl-auto=update
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8002' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  product-service:
+    build: ./product-service
+    container_name: freshcart-product
+    depends_on:
+      eureka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      - EUREKA_URI=http://eureka:8761/eureka/
+      - spring.datasource.url=jdbc:postgresql://postgres:5432/productdb
+      - spring.datasource.username=freshcart
+      - spring.datasource.password=freshcart
+      - spring.jpa.hibernate.ddl-auto=update
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8003' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  inventory-service:
+    build: ./inventory-service
+    container_name: freshcart-inventory
+    depends_on:
+      eureka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      - EUREKA_URI=http://eureka:8761/eureka/
+      - spring.datasource.url=jdbc:postgresql://postgres:5432/inventorydb
+      - spring.datasource.username=freshcart
+      - spring.datasource.password=freshcart
+      - spring.jpa.hibernate.ddl-auto=update
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8005' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  order-service:
+    build: ./order-service
+    container_name: freshcart-order
+    depends_on:
+      eureka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      inventory-service:
+        condition: service_started
+      product-service:
+        condition: service_started
+    environment:
+      - EUREKA_URI=http://eureka:8761/eureka/
+      - spring.datasource.url=jdbc:postgresql://postgres:5432/orderdb
+      - spring.datasource.username=freshcart
+      - spring.datasource.password=freshcart
+      - spring.jpa.hibernate.ddl-auto=update
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8004' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  api-gateway:
+    build: ./api-gateway
+    container_name: freshcart-gateway
+    ports:
+      - "8080:8080"
+    depends_on:
+      eureka:
+        condition: service_healthy
+    environment:
+      - EUREKA_URI=http://eureka:8761/eureka/
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET is required}
+      - FRESHCART_CORS_ORIGINS=${FRESHCART_CORS_ORIGINS:?FRESHCART_CORS_ORIGINS is required}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8080' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pgdata:

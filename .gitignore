@@ -1,0 +1,38 @@
+# Maven build outputs
+target/
+*.class
+.flattened-pom.xml
+
+# Maven wrapper caches
+.mvn/timing.properties
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.settings/
+.metadata/
+.classpath
+.project
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+hs_err_pid*
+
+# Docker/Env
+.env
+
+# Patch leftovers
+*.orig
+*.rej
+
+# Runtime state from scripts
+scripts/running-services.json
+
+# Compiled
+*.jar
+!**/target/*.jar
