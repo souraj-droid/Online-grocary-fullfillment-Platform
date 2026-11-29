@@ -67,20 +67,26 @@ A production-style microservices e-commerce platform for a grocery/quick-commerc
 Each project includes a Maven wrapper, so you can use `./mvnw` (or `mvnw` on Windows) instead of a global Maven install. A root aggregator pom also lets you build/test everything at once:
 
 ```
-mvnw test             # compiles + runs all unit tests (all 7 services)
+mvnw test             # compiles + runs unit, contract and Testcontainers integration tests
 mvnw package          # builds every runnable JAR
 ```
 
+> Integration tests need Docker. For a Docker-free local run:
+> ```
+> mvnw "-Dtest=*ServiceTest,*ApiContractTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
+> ```
+
 ## Tests
 
-Pure JUnit 5 + Mockito unit tests (no Spring context, fast):
+Full test pyramid — **53 test methods across 10 classes**:
 
-| Test | Covers |
-|------|--------|
-| `AuthServiceTest` | Registration always creates CUSTOMER, duplicate email, login success/failure |
-| `ProductServiceTest` | Create/update/delete, pagination, search, price filter, discounted final price |
-| `InventoryServiceTest` | Reserve/release/restock, insufficient stock, missing inventory |
-| `OrderServiceTest` | Place order + reservation, **compensation releases reserved stock**, cancel releases stock, PENDING→PAID payment |
+| Layer | Tests | Covers |
+|-------|-------|--------|
+| Unit (23) | `AuthServiceTest`, `ProductServiceTest`, `InventoryServiceTest`, `OrderServiceTest` | JUnit 5 + Mockito: registration safety, CRUD, stock, saga compensation, payment |
+| Integration (23) | `*ServiceIntegrationTest` | Spring Boot + Testcontainers PostgreSQL (run in CI) |
+| Contract (7) | `AuthApiContractTest`, `ProductApiContractTest` | MockMvc: JSON schema, status codes, ADMIN-only mutation rule |
+
+Run locally without Docker with the command above; see `docs/PROJECT_DOCUMENTATION.md` §13 for details.
 
 ## Documentation & Demo Aids
 
@@ -125,7 +131,7 @@ All services register with Eureka automatically.
 ### 3. Everything through the Gateway
 
 ```
-http://localhost:8080
+http://localhost:8080/api/products   # sample endpoint (gateway root / is a 404 by design)
 ```
 
 ## End-to-End Demo Flow
@@ -190,13 +196,13 @@ PUT /api/orders/{orderId}/pay
 GET /api/orders/{orderId}/tracking
 ```
 
-8. **Check inventory after ordering**
+9. **Check inventory after ordering**
 ```
 GET /api/inventory/1
 ```
 Notice `availableQuantity` decreased and `reservedQuantity` increased.
 
-9. **Inventory endpoints**
+10. **Inventory endpoints**
 ```
 GET  /api/inventory/low-stock
 GET  /api/inventory/expiring?days=3
@@ -248,11 +254,11 @@ raj@gmail.com         / 123456       (CUSTOMER)
 
 ## Load Balancing Demo
 
-Start multiple instances of Product Service with different ports:
+Start multiple instances of Product Service with different ports (each already has `spring.application.name: PRODUCT-SERVICE`):
 ```
-mvn spring-boot:run -Dserver.port=8003
-mvn spring-boot:run -Dspring.application.name=PRODUCT-SERVICE -Dserver.port=8013
-mvn spring-boot:run -Dspring.application.name=PRODUCT-SERVICE -Dserver.port=8023
+mvnw spring-boot:run
+mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8013
+mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8023
 ```
 Eureka shows all instances. The Gateway load-balances requests across them via Spring Cloud LoadBalancer.
 
@@ -270,7 +276,7 @@ If Inventory Service is down when you place an order, the circuit breaker kicks 
 
 ## Security Notes
 
-- JWT signing secret and CORS origins are externalized as environment variables: `JWT_SECRET`, `FRESHCART_CORS_ORIGINS` (dev-only defaults provided).
+- JWT signing secret and CORS origins are externalized as environment variables: `JWT_SECRET`, `FRESHCART_CORS_ORIGINS` (dev-only defaults provided). Override both in any deployed environment — the embedded values are for local demo only.
 - In Docker, only the Gateway (8080) and Eureka dashboard (8761) are published to the host; business service ports (8001–8005) are **internal** so clients cannot bypass the gateway. Direct access to those ports is possible only in local (non-Docker) development.
 - Passwords are BCrypt-hashed; sessions are stateless.
 

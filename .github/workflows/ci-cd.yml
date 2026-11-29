@@ -69,15 +69,6 @@ jobs:
       contents: read
       packages: write
 
-    services:
-      registry:
-        image: ghcr.io/your-org/registry:latest  # placeholder
-        options: >-
-          --health-cmd "true"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 1
-
     strategy:
       matrix:
         service:

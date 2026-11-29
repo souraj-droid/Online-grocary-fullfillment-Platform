@@ -12,6 +12,7 @@ target/
 .vscode/
 .settings/
 .metadata/
+.factorypath
 .classpath
 .project
 
